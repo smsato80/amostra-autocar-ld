@@ -1627,5 +1627,251 @@ body.fx-scrolled .topbar{ box-shadow:0 12px 32px -14px rgba(0,0,0,.85); }
   setTimeout(function(){ els.forEach(reveal); heroIn(); }, 7000); /* rede final: nada fica escondido */
 })();
 </script>
+<style>
+/* ===== FX2 impacto SatoTech (rodada 2): camada de apresentacao, conteudo intocado ===== */
+/* linha de progresso de leitura na cor da marca */
+#fx2-progress{ position:fixed; top:0; left:0; height:3px; width:0; background:var(--yellow); box-shadow:0 0 12px rgba(247,201,72,.55); z-index:60; pointer-events:none; }
+/* hero cinematografico: zoom lento continuo (so pra frente) + feixe de luz periodico */
+.site-hero .shade{ z-index:2; }
+.site-hero::after{ content:""; position:absolute; inset:0; z-index:3; pointer-events:none; opacity:0;
+  background:linear-gradient(115deg, transparent 32%, rgba(255,241,205,.15) 46%, rgba(255,255,255,.25) 50%, rgba(255,241,205,.15) 54%, transparent 68%);
+  background-size:280% 100%; background-position:135% 0; }
+.site-hero.fx2-hero-live::after{ opacity:1; animation:fx2-beam 9s ease-in-out infinite; }
+@keyframes fx2-beam{ 0%{ background-position:135% 0; } 14%{ background-position:-135% 0; } 100%{ background-position:-135% 0; } }
+.site-hero.fx2-hero-live img{ animation:fx2-herozoom 24s cubic-bezier(.22,.61,.21,1) forwards; }
+@keyframes fx2-herozoom{ from{ transform:scale(1.02) translateX(0); } to{ transform:scale(1.13) translateX(-1.6%); } }
+/* cascata do hero mais marcada (compoe com a rodada 1, sem remove-la) */
+.site-hero .shade > *.fx-pre:not(.fx-in){ transform:translateY(30px); }
+.site-hero .shade > *.fx-in{ transition-duration:.85s; }
+/* titulos palavra por palavra com mascara (spans so entram via JS; sem JS, texto normal) */
+.fx2-w{ display:inline-block; overflow:hidden; vertical-align:bottom; padding-bottom:.13em; margin-bottom:-.13em; }
+.fx2-wi{ display:inline-block; transform:translateY(118%); will-change:transform; }
+.fx2-words-in .fx2-wi{ transform:translateY(0); transition:transform .75s cubic-bezier(.22,.61,.21,1); transition-delay:calc(var(--fx2-i, 0) * 65ms); }
+/* fotos dos carros abrindo em cortina */
+.stock-card img.fx2-curtain{ clip-path:inset(0 0 100% 0); transition:clip-path .9s cubic-bezier(.22,.61,.21,1); }
+.stock-card img.fx2-curtain.fx2-curtain-in{ clip-path:inset(0 0 0% 0); }
+/* cards entrando com subida + leve inclinacao 3D (stagger ja vem da rodada 1) */
+.stock-grid, .price-grid, .steps, .kpis{ perspective:1000px; }
+.stock-card.fx-pre:not(.fx-in), .price-card.fx-pre:not(.fx-in), .step.fx-pre:not(.fx-in), .kpi.fx-pre:not(.fx-in){ transform:translateY(26px) rotateX(7deg); transform-origin:50% 100%; }
+/* CTAs: brilho varrendo periodicamente + glow suave pulsante (visivel tambem no celular) */
+.btn.primary, .tab-btn.cta{ --fx2-glow:rgba(247,201,72,.55); }
+.btn.whats{ --fx2-glow:rgba(37,211,102,.5); }
+.btn.primary, .btn.whats, .tab-btn.cta{ animation:fx2-glow 4.4s ease-in-out infinite; }
+@keyframes fx2-glow{ 0%, 100%{ box-shadow:0 8px 20px -10px var(--fx2-glow); } 50%{ box-shadow:0 9px 24px -10px var(--fx2-glow); } }
+.btn.primary::after, .btn.whats::after, .tab-btn.cta::after{ animation:fx2-sheen 4.4s ease-in-out infinite; }
+@keyframes fx2-sheen{ 0%{ transform:translateX(-130%); } 20%{ transform:translateX(130%); } 100%{ transform:translateX(130%); } }
+/* faixa em movimento continuo (frases copiadas da propria pagina, sem texto novo) */
+.fx2-marquee{ background:var(--yellow); color:var(--yellow-ink); overflow:hidden; padding:11px 0; }
+.fx2-mq-track{ display:flex; width:max-content; animation:fx2-mq 30s linear infinite; }
+.fx2-mq-set{ display:flex; align-items:center; flex:none; }
+.fx2-mq-item{ font-family:"Oswald", sans-serif; font-weight:600; font-size:15px; letter-spacing:.06em; text-transform:uppercase; white-space:nowrap; padding:0 30px; position:relative; }
+.fx2-mq-item::after{ content:""; position:absolute; right:-4px; top:50%; width:7px; height:7px; margin-top:-4px; background:var(--yellow-ink); opacity:.45; transform:rotate(45deg); }
+@keyframes fx2-mq{ from{ transform:translateX(0); } to{ transform:translateX(-50%); } }
+@media (hover:hover){ .fx2-marquee:hover .fx2-mq-track{ animation-play-state:paused; } }
+@media (prefers-reduced-motion: reduce){
+  .site-hero.fx2-hero-live::after, .site-hero.fx2-hero-live img,
+  .btn.primary, .btn.whats, .tab-btn.cta,
+  .btn.primary::after, .btn.whats::after, .tab-btn.cta::after,
+  .fx2-mq-track{ animation:none !important; }
+  .fx2-wi{ transform:none !important; }
+  .stock-card img.fx2-curtain{ clip-path:none !important; transition:none !important; }
+}
+</style>
+<script>
+(function(){
+  var RM = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var hasIO = 'IntersectionObserver' in window;
+
+  /* ---- linha de progresso de leitura ---- */
+  var bar = document.createElement('div');
+  bar.id = 'fx2-progress';
+  document.body.appendChild(bar);
+  function prog(){
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    var p = max > 0 ? (window.scrollY || h.scrollTop || 0) / max : 0;
+    bar.style.width = (Math.min(p, 1) * 100).toFixed(2) + '%';
+  }
+  window.addEventListener('scroll', prog, { passive:true });
+  window.addEventListener('resize', prog);
+
+  /* ---- hero: ativa zoom + feixe quando o hero aparece ---- */
+  var hero = document.querySelector('.site-hero');
+  function heroLive(){ if (hero) hero.classList.add('fx2-hero-live'); }
+  if (hero && !RM){
+    if (hasIO){
+      var ho = new IntersectionObserver(function(es){ if (es[0].isIntersecting){ heroLive(); ho.disconnect(); } }, { threshold:0 });
+      ho.observe(hero);
+    } else heroLive();
+  }
+
+  /* ---- faixa em movimento: frases que ja existem na pagina ---- */
+  if (hero && hero.parentNode){
+    var phrases = ['Compra e venda de seminovos · Busca em leilões · Financiamento facilitado', 'Simule seu financiamento', 'Ver estoque', 'Tenho interesse'];
+    var mq = document.createElement('div');
+    mq.className = 'fx2-marquee';
+    mq.setAttribute('aria-hidden', 'true');
+    var track = document.createElement('div');
+    track.className = 'fx2-mq-track';
+    for (var s = 0; s < 2; s++){
+      var set = document.createElement('div');
+      set.className = 'fx2-mq-set';
+      phrases.forEach(function(t){
+        var it = document.createElement('span');
+        it.className = 'fx2-mq-item';
+        it.textContent = t;
+        set.appendChild(it);
+      });
+      track.appendChild(set);
+    }
+    mq.appendChild(track);
+    hero.parentNode.insertBefore(mq, hero.nextSibling);
+  }
+
+  if (RM || !hasIO){ prog(); return; } /* reduced-motion: tudo no estado final, sem embrulho nem cortina */
+
+  /* ---- titulos palavra por palavra ---- */
+  var wrapped = [];
+  function makeWord(counter){
+    var w = document.createElement('span'); w.className = 'fx2-w';
+    var wi = document.createElement('span'); wi.className = 'fx2-wi';
+    wi.style.setProperty('--fx2-i', counter.i++);
+    w.appendChild(wi);
+    return { w:w, wi:wi };
+  }
+  function wrapWords(rec){
+    var el = rec.el, counter = { i:0 };
+    Array.prototype.slice.call(el.childNodes).forEach(function(node){
+      if (node.nodeType === 3){
+        var frag = document.createDocumentFragment();
+        node.nodeValue.split(/(\s+)/).forEach(function(part){
+          if (!part) return;
+          if (/^\s+$/.test(part)) frag.appendChild(document.createTextNode(' '));
+          else { var m = makeWord(counter); m.wi.textContent = part; frag.appendChild(m.w); }
+        });
+        el.replaceChild(frag, node);
+      } else if (node.nodeType === 1){
+        var m2 = makeWord(counter);
+        el.replaceChild(m2.w, node);
+        m2.wi.appendChild(node);
+      }
+    });
+    rec.wrappedNow = true;
+  }
+  document.querySelectorAll('.apres h1, .prop h1, .site-hero h2, .site-sec h3').forEach(function(el){
+    var rec = { el:el, snapshot:el.innerHTML, inSite: !!el.closest('#view-site'), wrappedNow:false };
+    wrapped.push(rec);
+    wrapWords(rec);
+  });
+  function tryWords(){
+    wrapped.forEach(function(rec){
+      var el = rec.el;
+      if (el.classList.contains('fx2-words-in')) return;
+      var r = el.getBoundingClientRect();
+      if (!r.height || r.bottom < 0 || r.top > window.innerHeight) return;
+      if (el.classList.contains('fx-pre') && !el.classList.contains('fx-in')) return; /* espera a rodada 1 revelar o bloco */
+      el.classList.add('fx2-words-in');
+    });
+  }
+  var wio = new IntersectionObserver(function(es){
+    es.forEach(function(e){ if (e.isIntersecting) tryWords(); });
+  }, { threshold:0 });
+  wrapped.forEach(function(rec){ wio.observe(rec.el); });
+
+  /* troca de idioma: desmonta os titulos do site antes do tradutor da pagina rodar
+     (fase de captura) e remonta depois, pra traducao seguir palavra por palavra */
+  document.addEventListener('click', function(e){
+    var b = e.target && e.target.closest ? e.target.closest('[data-lang]') : null;
+    if (!b) return;
+    var touched = [];
+    wrapped.forEach(function(rec){
+      if (!rec.inSite) return;
+      rec.el.innerHTML = rec.snapshot; /* volta ao texto original em portugues, num no limpo */
+      rec.el.classList.remove('fx2-words-in');
+      rec.wrappedNow = false;
+      touched.push(rec);
+    });
+    if (!touched.length) return;
+    setTimeout(function(){
+      touched.forEach(function(rec){
+        wrapWords(rec);
+        rec.el.classList.add('fx2-words-in');
+      });
+    }, 120);
+  }, true);
+
+  /* ---- contadores: sobem ate o valor que ja esta escrito ---- */
+  var counted = new WeakSet();
+  function animateCount(el){
+    if (counted.has(el)) return;
+    counted.add(el);
+    var orig = el.textContent.trim();
+    var m = orig.match(/^(\D*)([\d.,]+)(\D*)$/);
+    if (!m) return;
+    var prefix = m[1], numStr = m[2], suffix = m[3];
+    var sep = numStr.indexOf('.') >= 0 ? '.' : (numStr.indexOf(',') >= 0 ? ',' : '');
+    var target = parseFloat(numStr.replace(/[.,]/g, ''));
+    if (!isFinite(target) || target <= 0) return;
+    function fmt(v){
+      var s = String(Math.round(v));
+      if (sep) s = s.replace(/\B(?=(\d{3})+(?!\d))/g, sep);
+      return prefix + s + suffix;
+    }
+    var t0 = null, dur = 1250;
+    function step(ts){
+      if (!t0) t0 = ts;
+      var p = Math.min((ts - t0) / dur, 1);
+      var e = 1 - Math.pow(1 - p, 3);
+      el.textContent = fmt(target * e);
+      if (p < 1) requestAnimationFrame(step);
+      else el.textContent = orig; /* termina exatamente no valor original */
+    }
+    requestAnimationFrame(step);
+  }
+  var cio2 = new IntersectionObserver(function(es){
+    es.forEach(function(e){ if (e.isIntersecting){ animateCount(e.target); cio2.unobserve(e.target); } });
+  }, { threshold:0 });
+  document.querySelectorAll('.kpi .k-value').forEach(function(el){ cio2.observe(el); });
+
+  /* ---- fotos dos carros em cortina ---- */
+  var curtainDone = false;
+  var cio = new IntersectionObserver(function(es){
+    es.forEach(function(en){
+      if (en.isIntersecting){ en.target.classList.add('fx2-curtain-in'); curtainDone = true; cio.unobserve(en.target); }
+    });
+  }, { threshold:0 });
+  function scanStock(){
+    document.querySelectorAll('.stock-card img').forEach(function(img){
+      if (img.classList.contains('fx2-curtain')) return;
+      img.classList.add('fx2-curtain');
+      if (curtainDone) img.classList.add('fx2-curtain-in'); /* re-render depois da estreia: abre na hora */
+      else cio.observe(img);
+    });
+  }
+  var grid = document.querySelector('.stock-grid');
+  if (grid && 'MutationObserver' in window){
+    new MutationObserver(scanStock).observe(grid, { childList:true, subtree:true });
+  }
+  scanStock();
+
+  /* ---- varreduras e rede final (mesmo endurecimento da rodada 1) ---- */
+  function sweepAll(){ tryWords(); scanStock(); prog(); }
+  document.querySelectorAll('.tab-btn').forEach(function(b){
+    b.addEventListener('click', function(){ requestAnimationFrame(sweepAll); setTimeout(sweepAll, 120); });
+  });
+  window.addEventListener('load', sweepAll);
+  sweepAll();
+  setTimeout(sweepAll, 1800);
+  setTimeout(sweepAll, 4000);
+  setTimeout(function(){
+    wrapped.forEach(function(rec){ rec.el.classList.add('fx2-words-in'); });
+    document.querySelectorAll('.stock-card img.fx2-curtain').forEach(function(img){ img.classList.add('fx2-curtain-in'); });
+    curtainDone = true;
+    heroLive();
+    prog();
+  }, 7000); /* rede final: nada fica escondido */
+})();
+</script>
+
 </body>
 </html>
