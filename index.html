@@ -482,7 +482,40 @@
       .site-logo{ width:46px; height:46px; flex:0 0 46px; border-radius:8px; object-fit:cover; }
       .site-brandtxt b{ display:block; font-family:"Oswald",sans-serif; font-weight:600; font-size:19px; letter-spacing:.03em; color:#fff; line-height:1.15; }
       .site-brandtxt span{ display:block; font-size:12px; color:#b9b9c0; letter-spacing:.05em; margin-top:2px; }
-</style></head>
+</style><style>
+/* ===== FX3 ULTRA SatoTech (rodada ultra 06/12/2026): Zoom de Cena + Fio Condutor + Manchete =====
+   Camada de apresentacao apenas. Nenhum conteudo nasce escondido: classes fx3 so entram via JS. */
+/* grao sutil sobre a pagina inteira (filme fotografico discreto) */
+body::after{ content:""; position:fixed; inset:0; z-index:1200; pointer-events:none; opacity:.05;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E"); }
+/* MANCHETE: titulo em largura cheia, condensado, com filete da marca que se desenha */
+.apres h1.fx3-manchete, .prop h1.fx3-manchete{ font-size:clamp(34px,8.6vw,60px); line-height:1.0; letter-spacing:-.015em; }
+.site-hero h2.fx3-manchete{ font-size:clamp(34px,8.2vw,62px); line-height:1.0; max-width:660px; }
+.fx3-manchete::after{ content:""; display:block; width:min(180px,42%); height:4px; margin-top:14px; border-radius:2px;
+  background:var(--yellow); transform:scaleX(0); transform-origin:left center;
+  transition:transform .9s cubic-bezier(.22,.61,.21,1) .15s; }
+.fx3-manchete.fx3-in::after, html.fx3-final .fx3-manchete::after{ transform:scaleX(1); }
+/* ZOOM DE CENA: a foto aproxima devagar conforme a cena atravessa a tela (so transform, via JS) */
+.stock-card img.fx3-zoom{ transition:none; will-change:transform; transform-origin:50% 42%; }
+/* FIO CONDUTOR: linha da marca na borda esquerda que acompanha a leitura da pagina inteira */
+#fx3-fio{ position:fixed; left:0; top:0; bottom:0; width:3px; z-index:55; pointer-events:none;
+  background:rgba(245,245,243,.07); }
+#fx3-fio-fill{ position:absolute; left:0; top:0; width:100%; height:0%;
+  background:linear-gradient(180deg, var(--yellow), rgba(247,201,72,.55)); }
+#fx3-fio-dot{ position:absolute; left:50%; top:0%; width:9px; height:9px; margin:-4px 0 0 -4.5px; border-radius:50%;
+  background:var(--yellow); box-shadow:0 0 10px rgba(247,201,72,.8); transition:border-radius .4s ease, transform .4s ease; }
+#fx3-fio[data-view="proposta"] #fx3-fio-dot{ border-radius:2px; transform:rotate(45deg); }
+#fx3-fio[data-view="crm"] #fx3-fio-dot{ background:var(--green); box-shadow:0 0 10px rgba(37,211,102,.8); }
+/* PULSO NO CTA: compoe com o glow da rodada 2 (mesma lista de animacoes, sem apagar a anterior) */
+.btn.primary, .btn.whats, .tab-btn.cta{ animation:fx2-glow 4.4s ease-in-out infinite, fx3-pulse 4.4s ease-in-out infinite; }
+@keyframes fx3-pulse{ 0%,100%{ transform:scale(1); } 50%{ transform:scale(1.018); } }
+@media (prefers-reduced-motion: reduce){
+  .fx3-manchete::after{ transition:none; transform:scaleX(1); }
+  .btn.primary, .btn.whats, .tab-btn.cta{ animation:none !important; }
+  #fx3-fio-dot{ transition:none; }
+}
+</style>
+</head>
   <body>
     <header class="topbar">
       <div class="topbar-in">
@@ -1870,6 +1903,125 @@ body.fx-scrolled .topbar{ box-shadow:0 12px 32px -14px rgba(0,0,0,.85); }
     heroLive();
     prog();
   }, 7000); /* rede final: nada fica escondido */
+})();
+</script>
+
+<script>
+/* ===== FX3 ULTRA: modulos isolados por try/catch. Se um falhar, os outros seguem. ===== */
+(function(){
+  "use strict";
+  var RM = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  window.__fx3 = { manchete:false, zoom:false, fio:false };
+
+  /* ---- Modulo 1: MANCHETE nos titulos principais + filete que se desenha ---- */
+  try {
+    var heads = document.querySelectorAll('.apres h1, .prop h1, .site-hero h2');
+    heads.forEach(function(h){ h.classList.add('fx3-manchete'); });
+    if (RM || !('IntersectionObserver' in window)) {
+      heads.forEach(function(h){ h.classList.add('fx3-in'); });
+    } else {
+      var io = new IntersectionObserver(function(es){
+        es.forEach(function(e){ if (e.isIntersecting){ e.target.classList.add('fx3-in'); io.unobserve(e.target); } });
+      }, { threshold:0 });
+      heads.forEach(function(h){ io.observe(h); });
+      document.querySelectorAll('.tab-btn').forEach(function(b){
+        b.addEventListener('click', function(){
+          setTimeout(function(){ heads.forEach(function(h){ io.observe(h); }); }, 60);
+        });
+      });
+    }
+    window.__fx3.manchete = true;
+  } catch(e) { /* modulo isolado: os demais continuam */ }
+
+  /* ---- Modulo 2: ZOOM DE CENA nas fotos dos carros (scroll comanda o zoom) ---- */
+  try {
+    var zoomImgs = [];
+    function scanZoom(){
+      document.querySelectorAll('.stock-card img').forEach(function(img){
+        if (!img.classList.contains('fx3-zoom')) { img.classList.add('fx3-zoom'); zoomImgs.push(img); }
+      });
+    }
+    function zoomStep(){
+      var vh = window.innerHeight || 800;
+      for (var i=0;i<zoomImgs.length;i++){
+        var img = zoomImgs[i], r = img.getBoundingClientRect();
+        if (!r.height || r.bottom < -80 || r.top > vh + 80) continue;
+        var p = (vh - r.top) / (vh + r.height);
+        if (p < 0) p = 0; if (p > 1) p = 1;
+        img.style.transform = 'scale(' + (1 + 0.20 * p).toFixed(4) + ')';
+      }
+    }
+    var ticking = false;
+    function onScrollZoom(){
+      if (ticking) return; ticking = true;
+      requestAnimationFrame(function(){ zoomStep(); ticking = false; });
+    }
+    scanZoom();
+    if (RM) {
+      zoomImgs.forEach(function(img){ img.style.transform = 'scale(1.08)'; });
+    } else {
+      window.addEventListener('scroll', onScrollZoom, { passive:true });
+      window.addEventListener('resize', onScrollZoom);
+      document.querySelectorAll('.tab-btn, .crm-tab').forEach(function(b){
+        b.addEventListener('click', function(){ setTimeout(function(){ scanZoom(); zoomStep(); }, 80); setTimeout(zoomStep, 300); });
+      });
+      var grid2 = document.querySelector('.stock-grid');
+      if (grid2 && 'MutationObserver' in window) new MutationObserver(function(){ scanZoom(); zoomStep(); }).observe(grid2, { childList:true, subtree:true });
+      zoomStep();
+    }
+    window.__fx3.zoom = true;
+  } catch(e) { /* modulo isolado */ }
+
+  /* ---- Modulo 3: FIO CONDUTOR na borda, acompanhando a leitura ---- */
+  try {
+    var fio = document.createElement('div');
+    fio.id = 'fx3-fio'; fio.setAttribute('aria-hidden','true');
+    fio.innerHTML = '<div id="fx3-fio-fill"></div><div id="fx3-fio-dot"></div>';
+    document.body.appendChild(fio);
+    var fill = fio.querySelector('#fx3-fio-fill'), dot = fio.querySelector('#fx3-fio-dot');
+    function fioStep(){
+      var doc = document.documentElement;
+      var max = doc.scrollHeight - window.innerHeight;
+      var p = max > 0 ? (window.scrollY || doc.scrollTop) / max : 0;
+      if (p < 0) p = 0; if (p > 1) p = 1;
+      fill.style.height = (p * 100).toFixed(2) + '%';
+      dot.style.top = (p * 100).toFixed(2) + '%';
+      var active = document.querySelector('.view.active');
+      if (active) fio.setAttribute('data-view', active.id.replace('view-',''));
+    }
+    var ft = false;
+    window.addEventListener('scroll', function(){
+      if (ft) return; ft = true;
+      requestAnimationFrame(function(){ fioStep(); ft = false; });
+    }, { passive:true });
+    document.querySelectorAll('.tab-btn').forEach(function(b){
+      b.addEventListener('click', function(){ setTimeout(fioStep, 80); setTimeout(fioStep, 350); });
+    });
+    fioStep();
+    window.__fx3.fio = true;
+  } catch(e) { /* modulo isolado */ }
+})();
+</script>
+
+<script>
+/* ===== FX3 REDE DE SEGURANCA EXTERNA: script minimo e independente do principal.
+   Forca o estado final dos efeitos fx3 (e reforca os das rodadas anteriores)
+   mesmo se o script principal falhar ou nem carregar. ===== */
+(function(){
+  function forceFinal(){
+    try {
+      document.documentElement.classList.add('fx3-final');
+      document.querySelectorAll('.fx3-manchete').forEach(function(h){ h.classList.add('fx3-in'); });
+      document.querySelectorAll('.fx-pre').forEach(function(el){ el.classList.add('fx-in'); });
+      document.querySelectorAll('.fx2-w').forEach(function(w){ w.classList.add('fx2-words-in'); });
+      document.querySelectorAll('.stock-card img.fx2-curtain').forEach(function(img){ img.classList.add('fx2-curtain-in'); });
+      var hero = document.querySelector('.site-hero'); if (hero) hero.classList.add('fx2-hero-live');
+    } catch(e) {}
+  }
+  setTimeout(forceFinal, 2500);
+  setTimeout(forceFinal, 6000);
+  setTimeout(forceFinal, 9000);
+  window.addEventListener('load', function(){ setTimeout(forceFinal, 1200); });
 })();
 </script>
 
